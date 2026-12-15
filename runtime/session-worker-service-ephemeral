@@ -1,0 +1,9 @@
+#!/usr/bin/with-contenv bash
+# Test-only service for the isolated ephemeral stream smoke. The tmpfs mount
+# in compose.ephemeral-smoke.yaml is the hard storage bound for these profiles.
+exec python3 /usr/local/bin/farside-session-worker-ephemeral \
+  --socket /run/farside/session.sock \
+  --profile-root /farside-data \
+  --broker-uid "${FARSIDE_BROKER_UID:-10001}" \
+  --browser-uid 911 \
+  --container-generation-file /run/farside-local/browser-generation

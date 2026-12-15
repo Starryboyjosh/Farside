@@ -1,0 +1,44 @@
+# Use with compose.yaml for a Pi/hardware test. The per-test suffix namespaces
+# images, named volumes, and the network away from the regular :local runtime.
+services:
+  web:
+    image: farside/web:pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}
+    ports:
+      - "127.0.0.1:${FARSIDE_PORT:?Set a free loopback FARSIDE_PORT}:8080"
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_WEB_IP:?Set FARSIDE_WEB_IP within the test subnet}
+  egress:
+    image: farside/egress:pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_EGRESS_IP:?Set FARSIDE_EGRESS_IP within the test subnet}
+  browser:
+    image: farside/firefox:pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}
+    # Pin the host profile store even if a caller exports a production path.
+    volumes:
+      - type: bind
+        source: /srv/farside/profiles-pi-test
+        target: /farside-data
+        bind:
+          create_host_path: false
+  broker:
+    image: farside/broker:pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_BROKER_IP:?Set FARSIDE_BROKER_IP within the test subnet}
+
+volumes:
+  farside-firefox-config:
+    name: farside-pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}-firefox-config
+  farside-ipc:
+    name: farside-pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}-ipc
+  farside-broker-data:
+    name: farside-pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}-broker-data
+
+networks:
+  browser_net:
+    name: farside-pi-test-${FARSIDE_IMAGE_TAG:?Set a unique FARSIDE_IMAGE_TAG}-network
+    ipam:
+      config:
+        - subnet: ${FARSIDE_SUBNET:?Set a non-overlapping FARSIDE_SUBNET}

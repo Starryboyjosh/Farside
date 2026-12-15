@@ -1,0 +1,39 @@
+#!/usr/bin/with-contenv bash
+mkdir -p /run/farside
+chown root:root /run/farside
+chmod 0755 /run/farside
+mkdir -p /run/farside-local
+chown root:root /run/farside-local
+chmod 0700 /run/farside-local
+if [[ "${FARSIDE_TABS_REQUIRED:-0}" == "1" ]]; then
+    python3 /usr/local/bin/verify-farside-tabs-xpi \
+        /etc/farside/signed-tabs.xpi \
+        --source-dir /usr/local/share/farside-tabs-source \
+        --sha256 "${FARSIDE_TABS_SIGNED_XPI_SHA256:-}" || exit 1
+    install -m 0444 /etc/farside/signed-tabs.xpi \
+        /usr/lib/firefox/distribution/extensions/farside-tabs.xpi || exit 1
+fi
+umask 077
+# Docker Compose rejects per-container extra_hosts on services that join a
+# network namespace with network_mode: service:egress. Add only the fixed
+# uBlock readiness hostname to this browser container's own hosts file.
+probe_host='stargate-farside-filter-probe.google.com'
+probe_ips="$(awk -v host="$probe_host" '{ for (i = 2; i <= NF; i++) if ($i == host) print $1 }' /etc/hosts)"
+if [[ -z "$probe_ips" ]]; then
+    if ! printf '127.0.0.1 %s\n' "$probe_host" >> /etc/hosts; then
+        printf 'failed to install the fixed uBlock probe hostname mapping\n' >&2
+        exit 1
+    fi
+elif [[ "$probe_ips" != '127.0.0.1' ]]; then
+    printf 'unexpected uBlock probe hostname mapping: %s\n' "$probe_ips" >&2
+    exit 1
+fi
+generation_tmp="/run/farside-local/browser-generation.tmp.$$"
+tr -d '\r\n-' < /proc/sys/kernel/random/uuid > "$generation_tmp"
+printf '\n' >> "$generation_tmp"
+chown root:root "$generation_tmp"
+chmod 0400 "$generation_tmp"
+mv -f "$generation_tmp" /run/farside-local/browser-generation
+printf '{}' > /run/farside/selkies-tokens.json
+chown root:root /run/farside/selkies-tokens.json
+chmod 0444 /run/farside/selkies-tokens.json

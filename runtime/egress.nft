@@ -1,0 +1,154 @@
+# Farside browser egress policy.
+#
+# This is loaded in the network namespace shared by Firefox and the Selkies
+# server.  The policy is deliberately destination based: a hostname check in
+# the client is insufficient because redirects and DNS rebinding can change
+# the destination after validation.
+
+# Docker may install resolver and conntrack rules in a container network
+# namespace. Manage only this application's table so those rules remain intact.
+table inet farside_egress {
+  set public_dns4 {
+    type ipv4_addr
+    elements = { 1.0.0.1, 1.1.1.1, 8.8.4.4, 8.8.8.8 }
+  }
+
+  # The root-owned probe controller adds this one tuple for a short,
+  # automatically expiring startup-filtering probe window.  The set is
+  # intentionally typed as address plus TCP service so the browser UID cannot
+  # use the window for another loopback destination or protocol.
+  set browser_loopback_window {
+    type ipv4_addr . inet_service
+    flags timeout
+    timeout 165s
+  }
+
+  chain input {
+    type filter hook input priority 0; policy drop;
+
+    ct state established,related accept
+    iifname "lo" accept
+
+    # Only the local Farside gateway may reach the browser's HTTP reverse
+    # proxy. The gateway is assigned this fixed address on the private bridge.
+    iifname != "lo" ip saddr 172.30.0.3 tcp dport 3000 accept
+  }
+
+  chain output {
+    type filter hook output priority 0; policy accept;
+
+    # Docker's embedded resolver is the sole loopback service available to
+    # Firefox, for DNS only. Its resulting addresses still pass destination
+    # filtering below.
+    ip daddr 127.0.0.11 ct original proto-dst 53 accept
+
+    # SessionWorker may briefly enable only 127.0.0.1:80 while validating the
+    # startup filter.  Firefox remains unable to reach the controller itself.
+    oifname "lo" meta skuid 911 ip daddr . tcp dport @browser_loopback_window accept
+    oifname "lo" meta skuid 911 ip daddr 127.0.0.1 tcp dport 3031 drop
+    # Accepted sockets on the pinned image's :3000 Nginx endpoint carry UID
+    # 33. Permit its replies only for the root worker's exact local probe.
+    oifname "lo" meta skuid 33 ct direction reply ct original ip saddr 127.0.0.1 ct original ip daddr 127.0.0.1 ct original proto-dst 3000 accept
+    # The current LinuxServer Selkies service runs as abc (UID 911). Permit
+    # only its replies to the root worker's loopback readiness probe; Firefox
+    # still cannot initiate connections to local services.
+    oifname "lo" meta skuid 911 ct direction reply ct original ip saddr 127.0.0.1 ct original ip daddr 127.0.0.1 ct original proto-dst 3000 accept
+    oifname "lo" meta skuid 911 ct direction reply ct original ip saddr 127.0.0.1 ct original ip daddr 127.0.0.1 ct original proto-dst 8082 accept
+
+    # Permit replies from the root-owned readiness listener and egress
+    # controller only for the exact loopback services Firefox/worker may use.
+    oifname "lo" meta skuid 0 ct direction reply ip daddr 127.0.0.1 ct original ip saddr 127.0.0.1 ct original ip daddr 127.0.0.1 ct original proto-dst { 80, 3000, 3031 } accept
+    oifname "lo" meta skuid 911 drop
+
+    # Only the root lease worker may call the fixed-operation probe controller.
+    oifname "lo" meta skuid 0 ip daddr 127.0.0.1 tcp dport 3031 accept
+    oifname "lo" meta skuid 0 ip daddr 127.0.0.1 tcp dport 3000 accept
+
+    # Nginx is the authenticated public endpoint and proxies the UI stream to
+    # Selkies on this one local-only port. Keep Firefox itself (uid 911) from
+    # reaching that service even though both processes share the namespace.
+    oifname "lo" meta skuid 33 ip daddr 127.0.0.1 tcp dport 8082 accept
+
+    # No process in the browser namespace may use TCP/UDP loopback.  This also
+    # stops a browser page from reaching a helper accidentally bound locally.
+    # Docker's embedded DNS proxy emits its UDP replies as root-owned output
+    # packets from 127.0.0.11 to the original loopback client. Permit only
+    # conntrack reply traffic for DNS requests originally sent to port 53;
+    # arbitrary resolver-originated loopback traffic remains blocked.
+    oifname "lo" meta skuid 0 ct state established,related ct direction reply ip saddr 127.0.0.11 ip daddr 127.0.0.1 ct original ip saddr 127.0.0.1 ct original ip daddr 127.0.0.11 ct original proto-dst 53 meta l4proto { udp, tcp } accept
+    oifname "lo" drop
+
+    # The authenticated web gateway is the only remote client admitted by
+    # input. Preserve only its reply traffic to this fixed egress address and
+    # Selkies HTTP port before the private-bridge destination drop below.
+    ct direction reply ip daddr 172.30.0.3 ct original ip saddr 172.30.0.3 ct original ip daddr 172.30.0.2 ct original proto-dst 3000 accept
+
+    # If Docker bypasses its embedded resolver, DNS is sent only to the
+    # explicit public resolvers configured in Compose.  Replies are covered by
+    # the established rule above.
+    ip protocol udp udp dport 53 ip daddr != @public_dns4 drop
+    ip protocol tcp tcp dport 53 ip daddr != @public_dns4 drop
+    # Compose configures only explicit IPv4 public resolvers. Do not let
+    # Firefox bypass them with arbitrary IPv6 DNS, including packets carrying
+    # extension headers (meta l4proto follows the transport header).
+    meta nfproto ipv6 meta l4proto udp udp dport 53 drop
+    meta nfproto ipv6 meta l4proto tcp tcp dport 53 drop
+
+    # RFC1918, loopback, link-local, carrier-grade NAT, documentation, and
+    # other non-public IPv4 destinations.  This blocks Docker's bridge and
+    # host gateway, tailnet/private services, and cloud metadata endpoints.
+    ip daddr {
+      0.0.0.0/8,
+      10.0.0.0/8,
+      100.64.0.0/10,
+      127.0.0.0/8,
+      169.254.0.0/16,
+      172.16.0.0/12,
+      192.0.0.0/24,
+      192.0.2.0/24,
+      192.168.0.0/16,
+      192.88.99.0/24,
+      198.18.0.0/15,
+      198.51.100.0/24,
+      203.0.113.0/24,
+      224.0.0.0/4,
+      240.0.0.0/4
+    } drop
+
+    # Private, link-local, documentation, translation/tunnel, multicast, and
+    # IPv4-mapped IPv6 destinations. Translation and transition prefixes are
+    # denied because they can encapsulate or synthesize an IPv4 target that
+    # would otherwise evade the IPv4 destination set above.
+    ip6 daddr {
+      ::/128,
+      ::1/128,
+      ::/96,
+      ::ffff:0:0/96,
+      64:ff9b::/96,
+      64:ff9b:1::/48,
+      100::/64,
+      100:0:0:1::/64,
+      2001::/23,
+      2001::/32,
+      2001:2::/48,
+      2001:10::/28,
+      2001:db8::/32,
+      2002::/16,
+      3fff::/20,
+      fc00::/7,
+      fec0::/10,
+      fe80::/10,
+      ff00::/8
+    } drop
+
+    # Only IPv6 global-unicast space is eligible for public browsing. Drop
+    # reserved/unassigned ranges outside 2000::/3, even when conntrack marks
+    # the flow established. Specific non-global special-purpose ranges inside
+    # 2000::/3 are denied by the set above.
+    ip6 daddr != 2000::/3 drop
+
+    # Accept replies only after destination policy so an established flow
+    # cannot bypass loopback, private, reserved, metadata, or DNS restrictions.
+    ct state established,related accept
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "Farside Tabs Snapshot",
+  "version": "0.1.1",
+  "description": "Sends bounded, read-only Firefox tab, history, and bookmark snapshots to Farside.",
+  "permissions": [
+    "tabs",
+    "history",
+    "bookmarks",
+    "nativeMessaging"
+  ],
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": true
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tabs@farside.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["bookmarksInfo", "browsingActivity"]
+      }
+    }
+  }
+}

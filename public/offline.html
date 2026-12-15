@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#111214" />
+    <meta name="color-scheme" content="dark" />
+    <title>Farside · Offline</title>
+    <style>
+      :root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e8e8eb;background:#111214}
+      *{box-sizing:border-box}body{min-width:320px;min-height:100dvh;margin:0;display:grid;place-items:center;padding:24px max(20px,env(safe-area-inset-right)) 24px max(20px,env(safe-area-inset-left));background:#111214}
+      main{width:min(100%,440px)}.mark{width:38px;height:38px;display:grid;place-items:center;margin-bottom:24px;border-radius:10px;background:#6f5d91;color:#f4f0ff;font-weight:700;font-size:20px}
+      .label{margin:0;color:#b5a8cd;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}h1{margin:11px 0 9px;font-size:28px;font-weight:600;letter-spacing:-.035em;line-height:1.2}p:not(.label){color:#b0b1b8;font-size:13px;line-height:1.65}.note{margin-top:22px;padding-top:14px;border-top:1px solid #2d2e33}
+    </style>
+  </head>
+  <body>
+    <main data-testid="production-unavailable">
+      <span class="mark" aria-hidden="true">f</span>
+      <p class="label">Farside · Offline shell</p>
+      <h1>Browser session unavailable</h1>
+      <p>You are offline. The app shell is available, but no browser engine or remote session is connected.</p>
+      <p class="note">Reconnect to load the configured service. This page does not store or replay browsing data.</p>
+    </main>
+  </body>
+</html>

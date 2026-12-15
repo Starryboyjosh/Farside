@@ -1,0 +1,8 @@
+#!/usr/bin/with-contenv bash
+exec python3 /usr/local/bin/farside-session-worker \
+  --socket /run/farside/session.sock \
+  --profile-root /farside-data \
+  --broker-uid "${FARSIDE_BROKER_UID:-10001}" \
+  --browser-uid 911 \
+  --container-generation-file /run/farside-local/browser-generation \
+  --require-profile-store-quota

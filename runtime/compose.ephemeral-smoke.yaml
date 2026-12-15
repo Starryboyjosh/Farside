@@ -1,0 +1,19 @@
+services:
+  web:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-web:local
+  egress:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-egress:local
+  browser:
+    build:
+      target: firefox-ephemeral-stream-smoke
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-firefox:local
+    environment:
+      FARSIDE_STREAM_SMOKE_PROBE_TIMEOUT: ${FARSIDE_STREAM_SMOKE_PROBE_TIMEOUT:-110}
+      FARSIDE_TABS_REQUIRED: "0"
+    volumes: !override
+      - farside-firefox-config:/config
+      - farside-ipc:/run/farside
+    tmpfs: !override
+      - /farside-data:rw,nosuid,nodev,size=1073741824,mode=0755
+  broker:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-broker:local

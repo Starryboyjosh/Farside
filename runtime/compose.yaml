@@ -1,0 +1,282 @@
+name: ${FARSIDE_PROJECT_NAME:-farside-runtime}
+
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: runtime/Dockerfile
+      target: farside-web-runtime
+    image: farside/web:local
+    depends_on:
+      broker:
+        condition: service_healthy
+      browser:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${FARSIDE_PORT:-13000}:8080"
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_WEB_IP:-172.30.0.3}
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=0750
+      - /var/cache/nginx:uid=101,gid=101,mode=0750
+      - /var/run:uid=101,gid=101,mode=0750
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # The sidecar owns the network namespace.  Firefox joins it with
+  # network_mode: service:egress, so the output policy applies to browser
+  # traffic and to the streaming container traffic in the same namespace. The
+  # root-only probe controller listens on loopback:3031 inside this namespace;
+  # it is intentionally not published to the host.
+  egress:
+    build:
+      context: ..
+      dockerfile: runtime/Dockerfile
+      target: egress-runtime
+    image: farside/egress:local
+    environment:
+      FARSIDE_WEB_IP: ${FARSIDE_WEB_IP:-172.30.0.3}
+      FARSIDE_EGRESS_IP: ${FARSIDE_EGRESS_IP:-172.30.0.2}
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 32
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+      - /var/tmp
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_EGRESS_IP:-172.30.0.2}
+    healthcheck:
+      test: ["CMD-SHELL", "nft list table inet farside_egress >/dev/null 2>&1 && python3 -c 'import socket; s=socket.create_connection((\"127.0.0.1\", 3031), 1); s.close()'"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  browser:
+    build:
+      context: ..
+      dockerfile: runtime/Dockerfile
+      target: firefox-runtime
+    image: farside/firefox:local
+    network_mode: service:egress
+    depends_on:
+      egress:
+        condition: service_healthy
+    environment:
+      FARSIDE_BROKER_UID: ${FARSIDE_BROKER_UID:-10001}
+      FARSIDE_TABS_REQUIRED: "1"
+      FARSIDE_TABS_SIGNED_XPI_SHA256: ${FARSIDE_TABS_SIGNED_XPI_SHA256:-}
+      # LinuxServer's application process runs as abc with this UID/GID.  The
+      # s6 init process remains root because that is required by this upstream
+      # image; no host files or Docker socket are mounted into it.
+      PUID: "911"
+      PGID: "911"
+      TZ: ${TZ:-Etc/UTC}
+      # The authenticated broker gates every /engine/ request at the web proxy.
+      SELKIES_ENABLE_BASIC_AUTH: "false"
+      # Secure mode makes Selkies itself validate each stream-generation token.
+      # The worker replaces this root-controlled table for every browser lease.
+      SELKIES_MASTER_TOKEN: ${FARSIDE_STREAM_MASTER_TOKEN:?Set a unique high-entropy Selkies master token}
+      SELKIES_TOKENS_FILE: /run/farside/selkies-tokens.json
+      # The pinned Selkies release reconciles this table live and closes
+      # already-connected clients when their lease token is removed.
+      FARSIDE_SELKIES_LIVE_TOKEN_FILE: "1"
+      FARSIDE_PUBLIC_ORIGIN: ${FARSIDE_PUBLIC_ORIGIN:?Set exact public origin, including https://}
+      SELKIES_ADDR: "0.0.0.0"
+      SUBFOLDER: "/engine/"
+      SELKIES_ALLOWED_ORIGINS: ${FARSIDE_ALLOWED_ORIGINS:-https://farside.example}
+      SELKIES_FRAME_ANCESTORS: "'self'"
+      SELKIES_UI_TITLE: "Farside Browser"
+      SELKIES_MODE: "websockets"
+      SELKIES_FRAMERATE: ${FARSIDE_VIDEO_FPS:-30-30}
+      SELKIES_VIDEO_CRF: ${FARSIDE_VIDEO_CRF:-25}
+      SELKIES_MANUAL_WIDTH: ${FARSIDE_VIDEO_WIDTH:-0}
+      SELKIES_MANUAL_HEIGHT: ${FARSIDE_VIDEO_HEIGHT:-0}
+      SELKIES_ENABLE_DUAL_MODE: "false|locked"
+      SELKIES_ENABLE_SHARING: "false|locked"
+      SELKIES_ENABLE_COLLAB: "false|locked"
+      SELKIES_ENABLE_SHARED: "false|locked"
+      SELKIES_ENABLE_PLAYER2: "false|locked"
+      SELKIES_ENABLE_PLAYER3: "false|locked"
+      SELKIES_ENABLE_PLAYER4: "false|locked"
+      SELKIES_AUDIO_ENABLED: "true|locked"
+      SELKIES_AUDIO_ON_START: "false|locked"
+      SELKIES_AUDIO_DEVICE_NAME: "auto_null.monitor"
+      SELKIES_MICROPHONE_ENABLED: "false|locked"
+      SELKIES_MICROPHONE_ON_START: "false|locked"
+      SELKIES_WEBCAM_ENABLED: "false|locked"
+      SELKIES_WEBCAM_ON_START: "false|locked"
+      SELKIES_ENABLE_CLIPBOARD: "false|locked"
+      SELKIES_ENABLE_BINARY_CLIPBOARD: "false|locked"
+      SELKIES_CLIPBOARD_SEAMLESS: "false|locked"
+      SELKIES_FILE_TRANSFERS: "none"
+      SELKIES_PRINTING_ENABLED: "false|locked"
+      SELKIES_COMMAND_ENABLED: "false|locked"
+      SELKIES_UI_SHOW_SIDEBAR: "false|locked"
+      SELKIES_UI_SHOW_CORE_BUTTONS: "false|locked"
+      SELKIES_UI_SHOW_KEYBOARD_BUTTON: "true|locked"
+      SELKIES_UI_SIDEBAR_SHOW_FILES: "false|locked"
+      SELKIES_UI_SIDEBAR_SHOW_APPS: "false|locked"
+      SELKIES_UI_SIDEBAR_SHOW_SHARING: "false|locked"
+      SELKIES_UI_SIDEBAR_SHOW_GAMEPADS: "false|locked"
+      SELKIES_UI_SIDEBAR_SHOW_TRACKPAD: "true|locked"
+      SELKIES_UI_SIDEBAR_SHOW_WEBCAM: "false|locked"
+      HARDEN_DESKTOP: "true"
+      # A root-owned fixed-operation worker starts Firefox only for an active lease.
+      RESTART_APP: "true"
+      NO_GAMEPAD: "1"
+      NO_WEBCAM: "1"
+      # The current image defaults to Wayland but does not start its nested
+      # compositor without additional PixelFlux configuration.  Xvfb is the
+      # documented software fallback and keeps the browser fully inside the
+      # container with no /dev/dri host device mounted.
+      PIXELFLUX_WAYLAND: "false"
+      DISABLE_DRI3: "true"
+      START_DOCKER: "false"
+    volumes:
+      - farside-firefox-config:/config
+      - type: bind
+        source: ${FARSIDE_TABS_SIGNED_XPI:-/dev/null}
+        target: /etc/farside/signed-tabs.xpi
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${FARSIDE_PROFILE_STORE_DIR:?Provision and mount a bounded ext4 profile store before starting Farside}
+        target: /farside-data
+        bind:
+          create_host_path: false
+      - farside-ipc:/run/farside
+    # This container-private tmpfs marker rotates only at container boot.
+    # The worker persists it with active.json so a genuine namespace restart
+    # can be distinguished from a worker-only restart without trusting stale PIDs.
+    tmpfs:
+      - /run/farside-local:uid=0,gid=0,mode=0700
+    shm_size: "1gb"
+    mem_limit: ${FARSIDE_BROWSER_MEMORY:-2g}
+    mem_reservation: 512m
+    cpus: ${FARSIDE_BROWSER_CPUS:-2.0}
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    cap_add:
+      # LinuxServer's init layer must chown the named /config volume, switch
+      # to abc, and let Nginx bind its documented runtime directories.  These
+      # are the smallest capabilities needed by this upstream image; no
+      # network, ptrace, SYS_ADMIN, or Docker control capability is granted.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+      - KILL
+    security_opt:
+      - no-new-privileges:true
+    # LinuxServer's init layer writes its runtime configuration and applies
+    # the documented lockdown switches.  The persistent volume is named and
+    # isolated; no host path is exposed to Firefox.
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  broker:
+    build:
+      context: ..
+      dockerfile: runtime/broker.Dockerfile
+      args:
+        FARSIDE_BROKER_UID: ${FARSIDE_BROKER_UID:-10001}
+    image: farside/broker:local
+    environment:
+      FARSIDE_SEARCH_URL: ${FARSIDE_SEARCH_URL:-https://www.google.com/search?q={query}}
+      FARSIDE_TRUSTED_PROXY_IP: ${FARSIDE_TRUSTED_PROXY_IP:-${FARSIDE_WEB_IP:-172.30.0.3}}
+      FARSIDE_BROKER_UID: ${FARSIDE_BROKER_UID:-10001}
+      FARSIDE_USERS_FILE: /run/secrets/farside-users.json
+      FARSIDE_PUBLIC_ORIGIN: ${FARSIDE_PUBLIC_ORIGIN:?Set exact public origin, including https://}
+      FARSIDE_COOKIE_SECURE: ${FARSIDE_COOKIE_SECURE:-true}
+      FARSIDE_SESSION_MINUTES: ${FARSIDE_SESSION_MINUTES:-720}
+      FARSIDE_IDLE_MINUTES: ${FARSIDE_IDLE_MINUTES:-30}
+      FARSIDE_DATABASE: /data/farside.sqlite3
+      FARSIDE_WORKER_SOCKET: /run/farside/session.sock
+    volumes:
+      - ${FARSIDE_USERS_FILE:?Set owner-only users JSON file}:/run/secrets/farside-users.json:ro
+      - farside-broker-data:/data
+      - farside-ipc:/run/farside:ro
+    networks:
+      browser_net:
+        ipv4_address: ${FARSIDE_BROKER_IP:-172.30.0.4}
+    read_only: true
+    tmpfs:
+      - /tmp:uid=${FARSIDE_BROKER_UID:-10001},gid=${FARSIDE_BROKER_UID:-10001},mode=0700
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  farside-firefox-config:
+    name: ${FARSIDE_PROFILE_VOLUME:-${FARSIDE_PROJECT_NAME:-farside-runtime}-firefox-config}
+  farside-ipc:
+    name: ${FARSIDE_IPC_VOLUME:-${FARSIDE_PROJECT_NAME:-farside-runtime}-ipc}
+  farside-broker-data:
+    name: ${FARSIDE_DATA_VOLUME:-${FARSIDE_PROJECT_NAME:-farside-runtime}-broker-data}
+
+networks:
+  browser_net:
+    name: ${FARSIDE_NETWORK_NAME:-farside-browser-net}
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${FARSIDE_SUBNET:-172.30.0.0/24}

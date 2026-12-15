@@ -1,0 +1,10 @@
+#!/usr/bin/with-contenv bash
+# The lease worker launches Firefox only after the authenticated broker grants
+# the single browser slot. Keep LinuxServer's app watchdog from launching one.
+mkdir -p /config/.config/openbox
+cat > /config/.config/openbox/autostart <<'EOF'
+#!/bin/bash
+exec sleep infinity
+EOF
+chown root:abc /config/.config/openbox/autostart
+chmod 0550 /config/.config/openbox/autostart

@@ -1,0 +1,13 @@
+# Isolated bounded-profile acceptance. The test runner explicitly opts into
+# profile-only mode when no artifact was supplied. The gate defaults to on.
+services:
+  web:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-web:local
+  egress:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-egress:local
+  browser:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-browser:local
+    environment:
+      FARSIDE_TABS_REQUIRED: ${FARSIDE_PROFILE_SMOKE_TABS_REQUIRED:-1}
+  broker:
+    image: ${FARSIDE_PROJECT_NAME:?Set unique test project}-broker:local

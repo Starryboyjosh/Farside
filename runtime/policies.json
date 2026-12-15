@@ -1,0 +1,41 @@
+{
+  "policies": {
+    "ExtensionSettings": {
+      "uBlock0@raymondhill.net": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///usr/lib/firefox/distribution/extensions/uBlock0@raymondhill.net.xpi"
+      },
+      "tabs@farside.local": {
+        "installation_mode": "force_installed",
+        "install_url": "file:///usr/lib/firefox/distribution/extensions/farside-tabs.xpi"
+      }
+    },
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableTelemetry": true,
+    "BlockAboutConfig": true,
+    "DisableDeveloperTools": true,
+    "PopupBlocking": {
+      "Default": true,
+      "Locked": true
+    },
+    "Preferences": {
+      "browser.shell.checkDefaultBrowser": {
+        "Value": false,
+        "Status": "locked"
+      },
+      "network.trr.mode": {
+        "Value": 5,
+        "Status": "locked"
+      },
+      "browser.startup.homepage": {
+        "Value": "about:blank",
+        "Status": "locked"
+      },
+      "browser.tabs.closeWindowWithLastTab": {
+        "Value": false,
+        "Status": "locked"
+      }
+    }
+  }
+}

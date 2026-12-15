@@ -1,0 +1,44 @@
+{
+  "name": "farside",
+  "private": true,
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5174",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run src e2e/profile_store_guard.test.ts runtime/tabs-extension/background.test.mjs",
+    "e2e": "playwright test",
+    "production:e2e": "npm run build && playwright test --config=playwright.production.config.ts",
+    "runtime:e2e": "playwright test --config=playwright.runtime.config.ts",
+    "runtime:stream:smoke": "python3 scripts/runtime_stream_smoke.py",
+    "runtime:policy:smoke": "bash scripts/test-linuxserver-s6-ublock-readiness.sh",
+    "runtime:tabs:package": "python3 runtime/tabs-extension/package_extension.py --parent \"${TMPDIR:-/tmp}\"",
+    "runtime:profiles:e2e": "playwright test --config=playwright.runtime-profiles.config.ts",
+    "runtime:profiles:smoke": "python3 scripts/runtime_profile_smoke.py",
+    "runtime:build:arm64": "bash scripts/build-arm64-images.sh",
+    "licenses:npm": "python3 scripts/generate-npm-license-inventory.py"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@playwright/test": "^1.56.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.1.1",
+    "eslint": "^9.39.1",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^16.5.0",
+    "jsdom": "^27.2.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.8"
+  }
+}

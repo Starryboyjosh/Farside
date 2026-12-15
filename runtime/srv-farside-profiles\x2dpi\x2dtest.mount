@@ -1,0 +1,12 @@
+[Unit]
+Description=Bounded ext4 storage for isolated Farside Pi-test browser profiles
+Before=docker.service
+
+[Mount]
+What=/srv/farside/profiles-pi-test.img
+Where=/srv/farside/profiles-pi-test
+Type=ext4
+Options=loop,nodev,nosuid
+
+[Install]
+WantedBy=local-fs.target

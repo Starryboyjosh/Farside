@@ -1,0 +1,12 @@
+[Unit]
+Description=Bounded ext4 storage for Farside browser profiles
+Before=docker.service
+
+[Mount]
+What=/srv/farside/profiles.img
+Where=/srv/farside/profiles
+Type=ext4
+Options=loop,nodev,nosuid
+
+[Install]
+WantedBy=local-fs.target

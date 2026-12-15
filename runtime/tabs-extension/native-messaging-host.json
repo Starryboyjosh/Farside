@@ -1,0 +1,9 @@
+{
+  "name": "farside_tabs",
+  "description": "Farside's read-only Firefox tab snapshot native host.",
+  "path": "/usr/local/libexec/farside-tabs-host",
+  "type": "stdio",
+  "allowed_extensions": [
+    "tabs@farside.local"
+  ]
+}
